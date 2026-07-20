@@ -1,19 +1,41 @@
 # pi-okf
 
-CLI for creating and validating [Open Knowledge Format (OKF) v0.1 Draft](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md) bundles.
+CLI for creating and validating [Open Knowledge Format (OKF)](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf) bundles.
 
-OKF is a directory of Markdown files with YAML frontmatter. There is no required manifest. Spec pinned in `package.json` → `okf.specSha`.
+OKF is Google’s open, Markdown-first format for portable knowledge — a directory of `.md` files with YAML frontmatter. No required manifest. This tool implements create/validate/index/pack against the **v0.1 Draft** spec (SHA pinned in `package.json`).
+
+## Official OKF documentation (Google)
+
+| Resource | Link |
+|---|---|
+| **Specification (canonical)** | [okf/SPEC.md](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md) |
+| **Spec (raw)** | [raw SPEC.md](https://raw.githubusercontent.com/GoogleCloudPlatform/knowledge-catalog/main/okf/SPEC.md) |
+| **OKF directory & overview** | [GoogleCloudPlatform/knowledge-catalog → okf/](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf) |
+| **Sample bundles** | [samples/](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/samples) |
+| **Launch announcement** | [How the Open Knowledge Format can improve data sharing](https://cloud.google.com/blog/products/data-analytics/how-the-open-knowledge-format-can-improve-data-sharing) (Google Cloud blog, June 12, 2026) |
+| **Product** | [Google Cloud Knowledge Catalog](https://cloud.google.com/products/knowledge-catalog) |
+
+`pi-okf` is an independent community CLI. It is **not** an official Google product. Prefer the links above when the format itself is in question.
+
+```bash
+pi-okf --spec-info   # prints pinned OKF version + SHA used by this release
+```
 
 ## Install
 
 ```bash
+# from source
+git clone https://github.com/kaishin/pi-okf.git
+cd pi-okf
 npm install
-npm link   # optional: put `pi-okf` on PATH
-# or run without linking:
+npm run build
+npm link                 # optional: put `pi-okf` on PATH
+
+# or run without linking
 npx tsx src/cli.ts <command>
 ```
 
-Requires **Node ≥ 18**.
+Requires **Node.js ≥ 18**.
 
 ## Commands
 
@@ -24,11 +46,12 @@ pi-okf index <bundle-path> [--write]
 pi-okf pack <bundle-path> [--out <path>] [--no-okf]
 pi-okf inspect <file.md> [--json]
 pi-okf --spec-info [--json]
+pi-okf --help | --version
 ```
 
 ### `validate`
 
-Walks the bundle tree and checks normative OKF rules:
+Walks the bundle tree and checks normative OKF rules from the [official spec](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md):
 
 | Severity | Rule | Behavior |
 |---|---|---|
@@ -38,7 +61,7 @@ Walks the bundle tree and checks normative OKF rules:
 | **Soft** | Missing frontmatter on plain docs | warn (use `--strict` to fail) |
 | **Soft** | §9 — unknown `type`, unknown keys, broken links, missing `index.md` | warn only |
 
-**§9 Conformance (normative for consumers):** this tool MUST NOT reject a bundle solely because of missing optional fields, unknown `type` values, unknown extra frontmatter keys, broken cross-links, or missing `index.md`. Those are warnings (exit 2), never hard failures.
+**§9 Conformance (normative for consumers):** consumers MUST NOT reject a bundle solely because of missing optional fields, unknown `type` values, unknown extra frontmatter keys, broken cross-links, or missing `index.md`. This CLI treats those as warnings (exit 2), never hard failures.
 
 Exit codes:
 
@@ -74,6 +97,14 @@ pi-okf init my-bundle && pi-okf validate my-bundle/
 pi-okf pack examples/minimal-bundle/ --out /tmp/minimal.okf
 ```
 
+## Spec pin
+
+| Field | Value |
+|---|---|
+| Version | 0.1 Draft |
+| Canonical URL | https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md |
+| SHA | `ee67a5ca27044ebe7c38385f5b6cffc2305a9c1a` (`package.json` → `okf.specSha`) |
+
 ## Development
 
 ```bash
@@ -83,22 +114,24 @@ npm run check     # tsc --noEmit
 npm run build     # emit dist/
 ```
 
-## Spec pin
-
-| Field | Value |
-|---|---|
-| Version | 0.1 Draft |
-| URL | https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md |
-| SHA | `ee67a5ca27044ebe7c38385f5b6cffc2305a9c1a` (see `package.json` `okf.specSha`) |
-
-```bash
-pi-okf --spec-info
-```
-
 ## Pi package (optional)
 
 This repo also ships a [Pi](https://pi.dev) extension (`extensions/okf.ts`) and skill for agent workflows. The CLI is the primary interface and does not require Pi.
 
+```bash
+pi install npm:pi-okf
+# or develop locally
+pi -e /absolute/path/to/pi-okf
+```
+
+## Contributing
+
+Issues and PRs: [github.com/kaishin/pi-okf](https://github.com/kaishin/pi-okf).
+
+When changing validation behavior, keep §9 soft-constraint rules as warnings unless the official [SPEC.md](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md) hardens them.
+
 ## License
 
-MIT
+[MIT](./LICENSE) © 2026 Kaishin.
+
+OKF itself is an open specification published by Google Cloud; see the [knowledge-catalog](https://github.com/GoogleCloudPlatform/knowledge-catalog) repository for Google’s terms on the format, samples, and reference tooling. This CLI is a separate project and is not affiliated with or endorsed by Google.
