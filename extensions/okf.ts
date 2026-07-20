@@ -1,0 +1,139 @@
+import { access } from "node:fs/promises";
+import { join } from "node:path";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { withFileMutationQueue } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
+import {
+  formatInspectionReport,
+  formatValidationReport,
+  initializeBundle,
+  inspectProject,
+  resolveFromCwd,
+  summarizeInit,
+  validateBundle,
+  type ValidationProfile,
+} from "./core.ts";
+
+const OKF_PROMPT_PATTERN = /(?:\bOKF\b|open knowledge format|\bokf\/)/i;
+
+export default function okfExtension(pi: ExtensionAPI): void {
+  pi.registerCommand("okf-init", {
+    description: "Create a safe, empty OKF bundle skeleton (default: okf)",
+    handler: async (args, ctx) => {
+      const bundlePath = resolveFromCwd(ctx.cwd, firstArgument(args) ?? "okf");
+      const report = await withFileMutationQueue(join(bundlePath, "index.md"), () => initializeBundle(bundlePath));
+      ctx.ui.notify(summarizeInit(report), "info");
+    },
+  });
+
+  pi.registerCommand("okf-validate", {
+    description: "Validate an OKF bundle; use `core` for spec-minimum validation",
+    handler: async (args, ctx) => {
+      const [path = "okf", requestedProfile] = splitArguments(args);
+      const profile = validationProfile(requestedProfile);
+      const report = await validateBundle(resolveFromCwd(ctx.cwd, path), profile);
+      ctx.ui.notify(formatValidationReport(report), report.errors.length === 0 ? "info" : "error");
+    },
+  });
+
+  pi.registerCommand("okf-inspect", {
+    description: "List likely product, schema, analytics, and dashboard source files",
+    handler: async (args, ctx) => {
+      const sourcePath = resolveFromCwd(ctx.cwd, firstArgument(args) ?? ".");
+      const report = await inspectProject(sourcePath);
+      ctx.ui.notify(formatInspectionReport(report), "info");
+    },
+  });
+
+  pi.registerTool({
+    name: "okf_inspect",
+    label: "Inspect OKF Sources",
+    description: "Read-only inventory of likely product docs, schemas, analytics, and dashboard sources before authoring an OKF bundle.",
+    promptSnippet: "Inspect likely project knowledge sources before authoring an OKF bundle",
+    promptGuidelines: [
+      "Use okf_inspect before authoring or updating an OKF bundle, then verify facts from the reported source files rather than inventing content.",
+    ],
+    parameters: Type.Object({
+      path: Type.Optional(Type.String({ description: "Project directory to inspect, relative to the current working directory." })),
+      maxFiles: Type.Optional(Type.Integer({ minimum: 1, maximum: 5000, description: "Maximum files to scan; defaults to 500." })),
+    }),
+    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+      const report = await inspectProject(resolveFromCwd(ctx.cwd, params.path ?? "."), params.maxFiles ?? 500);
+      return { content: [{ type: "text", text: formatInspectionReport(report) }], details: report };
+    },
+  });
+
+  pi.registerTool({
+    name: "okf_init",
+    label: "Initialize OKF Bundle",
+    description: "Create missing OKF reserved files and standard category directories without overwriting existing files.",
+    promptSnippet: "Safely create an empty OKF bundle skeleton",
+    promptGuidelines: [
+      "Use okf_init only to create missing bundle scaffolding; it never authorizes inventing concept content or overwriting existing files.",
+    ],
+    parameters: Type.Object({
+      path: Type.Optional(Type.String({ description: "Bundle directory, relative to the current working directory. Defaults to okf." })),
+    }),
+    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+      const bundlePath = resolveFromCwd(ctx.cwd, params.path ?? "okf");
+      const report = await withFileMutationQueue(join(bundlePath, "index.md"), () => initializeBundle(bundlePath));
+      return { content: [{ type: "text", text: summarizeInit(report) }], details: report };
+    },
+  });
+
+  pi.registerTool({
+    name: "okf_validate",
+    label: "Validate OKF Bundle",
+    description: "Validate an OKF bundle's Markdown, frontmatter, and bundle-relative links. Catalog profile also requires common metadata fields.",
+    promptSnippet: "Validate an OKF bundle before reporting it complete",
+    promptGuidelines: [
+      "Use okf_validate after writing an OKF bundle. Use the default catalog profile when the bundle should include title, description, resource, tags, and timestamp metadata.",
+    ],
+    parameters: Type.Object({
+      path: Type.Optional(Type.String({ description: "Bundle directory, relative to the current working directory. Defaults to okf." })),
+      profile: Type.Optional(Type.String({ pattern: "^(core|catalog)$", description: "core checks OKF v0.1 minimums; catalog also requires common metadata fields." })),
+    }),
+    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+      const profile = validationProfile(params.profile);
+      const report = await validateBundle(resolveFromCwd(ctx.cwd, params.path ?? "okf"), profile);
+      return {
+        content: [{ type: "text", text: formatValidationReport(report) }],
+        details: report,
+      };
+    },
+  });
+
+  // Lightweight lifecycle hooks: advertise an existing bundle and give narrowly-scoped guidance only when relevant.
+  pi.on("session_start", async (_event, ctx) => {
+    const bundlePath = resolveFromCwd(ctx.cwd, "okf");
+    if (await pathExists(bundlePath)) ctx.ui.setStatus("okf", "OKF bundle detected: /okf-validate");
+  });
+
+  pi.on("before_agent_start", (event) => {
+    if (!OKF_PROMPT_PATTERN.test(event.prompt)) return;
+    return {
+      systemPrompt: `${event.systemPrompt}\n\nOKF workflow: inspect available product, schema, analytics, and dashboard sources first. Record unknown facts in /log.md under \"Questions for maintainers\"; never invent business rules, SQL, or dashboard behavior. Non-reserved concept files need YAML frontmatter and bundle-relative links. Validate before declaring the bundle complete.`,
+    };
+  });
+}
+
+function splitArguments(args: string): string[] {
+  return args.trim().split(/\s+/).filter(Boolean);
+}
+
+function firstArgument(args: string): string | undefined {
+  return splitArguments(args)[0];
+}
+
+function validationProfile(value: string | undefined): ValidationProfile {
+  return value === "core" ? "core" : "catalog";
+}
+
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
