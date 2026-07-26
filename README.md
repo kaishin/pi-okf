@@ -124,6 +124,8 @@ pi install npm:pi-okf
 pi -e /absolute/path/to/pi-okf
 ```
 
+For an ongoing authoring session, use the Pi `okf_diff` tool (or `/okf-diff [path]`) before `okf_inspect`. It lists staged, unstaged, and untracked files relative to `HEAD`, so the agent can read the changed sources before updating `/okf`. The tool accepts `base` (for example, `origin/main`), `path`, and `includeUntracked` when a broader or narrower change window is needed.
+
 ## Contributing
 
 Issues and PRs: [github.com/kaishin/pi-okf](https://github.com/kaishin/pi-okf).

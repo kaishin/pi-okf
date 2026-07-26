@@ -4,6 +4,8 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { withFileMutationQueue } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import {
+  diffSources,
+  formatDiffReport,
   formatInspectionReport,
   formatValidationReport,
   initializeBundle,
@@ -45,6 +47,14 @@ export default function okfExtension(pi: ExtensionAPI): void {
     },
   });
 
+  pi.registerCommand("okf-diff", {
+    description: "Show files changed since a git ref (default HEAD) — useful for scoping OKF bundle authoring to uncommitted work",
+    handler: async (args, ctx) => {
+      const report = await diffSources(ctx.cwd, { path: firstArgument(args) ?? "." });
+      ctx.ui.notify(formatDiffReport(report), "info");
+    },
+  });
+
   pi.registerTool({
     name: "okf_inspect",
     label: "Inspect OKF Sources",
@@ -60,6 +70,29 @@ export default function okfExtension(pi: ExtensionAPI): void {
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       const report = await inspectProject(resolveFromCwd(ctx.cwd, params.path ?? "."), params.maxFiles ?? 500);
       return { content: [{ type: "text", text: formatInspectionReport(report) }], details: report };
+    },
+  });
+
+  pi.registerTool({
+    name: "okf_diff",
+    label: "Git Diff Changed Sources",
+    description: "List files changed since a git ref (default HEAD) so OKF bundle authoring can be scoped to uncommitted work.",
+    promptSnippet: "List changed files relative to a git ref",
+    promptGuidelines: [
+      "Use okf_diff to scope an OKF authoring pass to recently changed files. Pass base='origin/main' (or another ref) when capturing knowledge from a wider range of changes.",
+    ],
+    parameters: Type.Object({
+      base: Type.Optional(Type.String({ description: "Git ref to diff against. Defaults to HEAD (uncommitted changes). Use origin/main, a SHA, or a tag for a wider window." })),
+      path: Type.Optional(Type.String({ description: "Subdirectory to scope the diff to, relative to the current working directory." })),
+      includeUntracked: Type.Optional(Type.Boolean({ description: "Include files not yet tracked by git. Defaults to true." })),
+    }),
+    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+      const report = await diffSources(ctx.cwd, {
+        base: params.base,
+        path: params.path,
+        includeUntracked: params.includeUntracked,
+      });
+      return { content: [{ type: "text", text: formatDiffReport(report) }], details: report };
     },
   });
 
