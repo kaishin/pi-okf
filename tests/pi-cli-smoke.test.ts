@@ -58,6 +58,6 @@ test("Pi RPC harness loads the package and runs /okf-init without a model", asyn
   assert.equal(result.stderr, "");
   const commands = result.records.find((record) => record.id === "commands")?.data?.commands ?? [];
   const names = commands.map((command: { name: string }) => command.name);
-  for (const name of ["okf-init", "okf-inspect", "okf-validate", "skill:okf"]) assert.ok(names.includes(name), `missing ${name}`);
+  for (const name of ["okf-init", "okf-inspect", "okf-validate", "okf-diff", "skill:okf"]) assert.ok(names.includes(name), `missing ${name}`);
   assert.equal(result.records.find((record) => record.id === "init")?.success, true);
 });
