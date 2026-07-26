@@ -14,7 +14,7 @@
   "author": "Kaishin",
   "type": "module",
   "bin": {
-    "pi-okf": "./bin/pi-okf.js"
+    "pi-okf": "bin/pi-okf.js"
   },
   "main": "./dist/cli.js",
   "exports": {
