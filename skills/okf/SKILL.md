@@ -14,5 +14,6 @@ Use this skill when creating, updating, or reviewing an OKF bundle.
 5. Describe source location, calculation or use, caveats, and related concepts using bundle-relative links such as `/tables/subscriptions.md`.
 6. Never invent business rules, SQL, metric definitions, data lineage, owners, or dashboard behavior. Add unavailable facts to `log.md` under **Questions for maintainers**.
 7. Run `okf_validate` before saying the bundle is complete. Use its default `catalog` profile for the common metadata profile; use `core` only when checking the OKF v0.1 minimum requirement of a non-empty `type` field.
+8. Before wrapping up a session with meaningful decisions, call `okf_capture` (or run `/okf-capture [bundle-path] [summary...]`) to append a dated entry — title, one-line summary, and bulleted lists for decisions, changes, and open questions — under `## YYYY-MM-DD` in `log.md`. The capture step keeps the log authoritative without duplicating what already lives in concept files.
 
 `index.md` and `log.md` are reserved filenames. Keep the index useful for navigation and the log chronological and explicit about unresolved questions.

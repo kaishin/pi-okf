@@ -5,7 +5,14 @@ import { join } from "node:path";
 import { execFile as execFileCb } from "node:child_process";
 import { promisify } from "node:util";
 import test from "node:test";
-import { diffSources, initializeBundle, inspectProject, validateBundle } from "../extensions/core.ts";
+import {
+  captureSession,
+  diffSources,
+  formatCaptureReport,
+  initializeBundle,
+  inspectProject,
+  validateBundle,
+} from "../extensions/core.ts";
 
 const execFileAsync = promisify(execFileCb);
 
@@ -166,4 +173,72 @@ test("diffSources returns an empty report when run outside a git repository", as
   const report = await diffSources(root);
   assert.equal(report.notARepository, true);
   assert.deepEqual(report.changedFiles, []);
+});
+
+test("captureSession writes a dated entry inside log.md", async (t) => {
+  const root = await temporaryDirectory();
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const bundle = join(root, "okf");
+  await initializeBundle(bundle);
+
+  const report = await captureSession(
+    bundle,
+    {
+      title: "Subscription model",
+      summary: "Established the source of truth for subscription state.",
+      decisions: ["Use the application schema as the authoritative source."],
+      questions: ["Confirm the retention policy with the data team."],
+    },
+    new Date("2026-07-29T12:34:56Z"),
+  );
+
+  assert.equal(report.date, "2026-07-29");
+  // initializeBundle already wrote log.md, so captureSession reports created=false.
+  assert.equal(report.created, false);
+  const log = await readFile(report.file, "utf8");
+  assert.ok(log.includes("## 2026-07-29"));
+  assert.ok(log.includes("**Session: Subscription model**"));
+  assert.ok(log.includes("Use the application schema as the authoritative source."));
+  assert.ok(log.includes("Confirm the retention policy with the data team."));
+  assert.equal(report.validation.errors.length, 0);
+});
+
+test("captureSession reports created=true when the bundle dir had no log.md", async (t) => {
+  const root = await temporaryDirectory();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const bundle = join(root, "okf");
+  await mkdir(bundle, { recursive: true });
+
+  const report = await captureSession(bundle, { summary: "First capture." }, new Date("2026-07-29T12:34:56Z"));
+  assert.equal(report.created, true);
+  assert.ok(report.file.endsWith("log.md"));
+});
+
+test("captureSession inserts into an existing same-day log without duplicating headings", async (t) => {
+  const root = await temporaryDirectory();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const bundle = join(root, "okf");
+  await initializeBundle(bundle);
+
+  await captureSession(bundle, { title: "Earlier", summary: "Earlier work." }, new Date("2026-07-29T09:00:00Z"));
+  const second = await captureSession(bundle, { title: "Later", summary: "Later work." }, new Date("2026-07-29T17:00:00Z"));
+
+  const log = await readFile(second.file, "utf8");
+  const matches = log.match(/^## 2026-07-29$/gm) ?? [];
+  assert.equal(matches.length, 1);
+  assert.ok(log.indexOf("Session: Later") < log.indexOf("Session: Earlier"));
+});
+
+test("formatCaptureReport mentions the captured file and validation summary", async (t) => {
+  const root = await temporaryDirectory();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const bundle = join(root, "okf");
+  await initializeBundle(bundle);
+
+  const report = await captureSession(bundle, { summary: "Did things" }, new Date("2026-07-30T08:00:00Z"));
+  const text = formatCaptureReport(report);
+  assert.ok(text.includes("Captured session to"));
+  assert.ok(text.includes("2026-07-30"));
+  assert.ok(text.includes("OKF catalog validation"));
 });

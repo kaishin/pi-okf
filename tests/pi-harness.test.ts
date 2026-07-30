@@ -35,8 +35,8 @@ test("Pi development harness loads the extension's public API and hooks", async 
   const harness = createPiDevHarness();
   okfExtension(harness.pi);
 
-  assert.deepEqual(harness.commands.map((command) => command.name).sort(), ["okf-diff", "okf-init", "okf-inspect", "okf-validate"]);
-  assert.deepEqual(harness.tools.map((tool) => tool.name).sort(), ["okf_diff", "okf_init", "okf_inspect", "okf_validate"]);
+  assert.deepEqual(harness.commands.map((command) => command.name).sort(), ["okf-capture", "okf-diff", "okf-init", "okf-inspect", "okf-validate"]);
+  assert.deepEqual(harness.tools.map((tool) => tool.name).sort(), ["okf_capture", "okf_diff", "okf_init", "okf_inspect", "okf_validate"]);
   assert.deepEqual(harness.hooks.map((hook) => hook.event).sort(), ["before_agent_start", "session_start"]);
 
   const notices: Array<{ message: string; level: string }> = [];

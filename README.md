@@ -45,6 +45,7 @@ pi-okf init <bundle-name> [--dir <path>]
 pi-okf index <bundle-path> [--write]
 pi-okf pack <bundle-path> [--out <path>] [--no-okf]
 pi-okf inspect <file.md> [--json]
+pi-okf capture <bundle-path> --summary <text> [--title <text>] [--decision <text>...] [--change <text>...] [--question <text>...]
 pi-okf --spec-info [--json]
 pi-okf --help | --version
 ```
@@ -87,6 +88,31 @@ Zips the bundle to `<name>.okf` (or `.zip` with `--no-okf`). Uses system `zip` w
 
 Dumps frontmatter and structure for a single `.md` file.
 
+### `capture`
+
+Appends a dated entry to the bundle's `log.md` summarising the current session: a title, a one-line summary, and optional bulleted lists for decisions, changes, and open questions. When called, the command also runs `okf validate` and prints the result so you can spot any conformance errors introduced by the new entry.
+
+```bash
+pi-okf capture okf/ \
+  --summary "Migrated the subscription model docs to the new schema" \
+  --title "Subscription model migration" \
+  --decision "Treat the application schema as the source of truth." \
+  --decision "Keep payments staging in the ledger tables, not the app." \
+  --change "Rewrote tables/subscriptions.md to reference the new entities." \
+  --question "Confirm the retention policy with the data team."
+```
+
+Repeated `--decision`, `--change`, and `--question` flags accumulate into bulleted lists. Entries for the same day are grouped under a single `## YYYY-MM-DD` heading; the most recent capture sits at the top of that group, and newer days sit above older ones in the log.
+
+Exit codes:
+
+| Code | Meaning |
+|---|---|
+| `0` | Capture succeeded; no hard validation errors |
+| `1` | Hard validation error in the bundle (e.g. broken `log.md` structure) |
+
+Soft validation warnings (such as a missing root `index.md`) are reported but never block capture.
+
 ## Examples
 
 ```bash
@@ -95,6 +121,7 @@ pi-okf validate examples/broken-bundle/           # exit 1, cites §2.2
 pi-okf validate examples/soft-violation-bundle/   # exit 2, warnings only
 pi-okf init my-bundle && pi-okf validate my-bundle/
 pi-okf pack examples/minimal-bundle/ --out /tmp/minimal.okf
+pi-okf capture my-bundle/ --summary "Shipped the capture command" --decision "Keep /okf-capture args unstructured"
 ```
 
 ## Spec pin
@@ -125,6 +152,8 @@ pi -e /absolute/path/to/pi-okf
 ```
 
 For an ongoing authoring session, use the Pi `okf_diff` tool (or `/okf-diff [path]`) before `okf_inspect`. It lists staged, unstaged, and untracked files relative to `HEAD`, so the agent can read the changed sources before updating `/okf`. The tool accepts `base` (for example, `origin/main`), `path`, and `includeUntracked` when a broader or narrower change window is needed.
+
+At the end of a meaningful session, call the `okf_capture` tool (or `/okf-capture [bundle-path] [summary...]`) to append a dated entry with decisions, changes, and open questions to `/okf/log.md`. Pass structured args to the tool when bullets are needed; the slash command stays light and treats everything after the bundle path as the summary.
 
 ## Contributing
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { resolve } from "node:path";
+import { captureSession, formatCaptureReport } from "./capture.js";
 import { formatInitResult, initBundle } from "./init.js";
 import { formatIndexResult, indexBundle } from "./index-cmd.js";
 import { formatInspectReport, inspectFile } from "./inspect.js";
@@ -54,6 +55,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
         return await cmdPack(rest);
       case "inspect":
         return await cmdInspect(rest);
+      case "capture":
+        return await cmdCapture(rest);
       case "help":
         printHelp();
         return 0;
@@ -139,14 +142,52 @@ async function cmdInspect(args: string[]): Promise<number> {
   return report.parseError ? 1 : 0;
 }
 
+async function cmdCapture(args: string[]): Promise<number> {
+  const flags = parseFlags(args);
+  const bundlePath = flags.positional[0];
+  if (!bundlePath) {
+    console.error(
+      "Usage: pi-okf capture <bundle-path> --summary <text> [--title <text>] [--decision <text>...] [--change <text>...] [--question <text>...]",
+    );
+    return 1;
+  }
+  const summary = flags.opts.get("summary");
+  if (!summary) {
+    console.error("pi-okf capture: --summary is required.");
+    return 1;
+  }
+
+  const picksFromLists = (...keys: string[]): string[] => {
+    for (const key of keys) {
+      const values = flags.lists.get(key);
+      if (values && values.length > 0) return values;
+    }
+    return [];
+  };
+
+  const report = await captureSession(resolve(bundlePath), {
+    title: flags.opts.get("title"),
+    summary,
+    decisions: picksFromLists("decision", "decisions"),
+    changes: picksFromLists("change", "changes"),
+    questions: picksFromLists("question", "questions"),
+  });
+  console.log(formatCaptureReport(report));
+  // Capture itself succeeded if no write error was thrown; downstream
+  // validation warnings are informational, not a failure of the capture.
+  return report.validation.errors.length > 0 ? 1 : 0;
+}
+
 function parseFlags(args: string[]): {
   positional: string[];
   bool: Set<string>;
   opts: Map<string, string>;
+  lists: Map<string, string[]>;
 } {
   const positional: string[] = [];
   const bool = new Set<string>();
   const opts = new Map<string, string>();
+  const lists = new Map<string, string[]>();
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -157,14 +198,25 @@ function parseFlags(args: string[]): {
     if (arg.startsWith("--")) {
       const body = arg.slice(2);
       if (body.includes("=")) {
-        const [k, ...rest] = body.split("=");
-        opts.set(k, rest.join("="));
+        const eq = body.indexOf("=");
+        const k = body.slice(0, eq);
+        const v = body.slice(eq + 1);
+        if (LIST_OPTION_NAMES.has(k)) {
+          appendList(lists, k, v);
+        } else {
+          opts.set(k, v);
+        }
         continue;
       }
       const next = args[i + 1];
       if (next && !next.startsWith("-")) {
         // option with value for known value-taking flags
-        if (body === "dir" || body === "out") {
+        if (LIST_OPTION_NAMES.has(body)) {
+          appendList(lists, body, next);
+          i += 1;
+          continue;
+        }
+        if (body === "dir" || body === "out" || body === "title" || body === "summary") {
           opts.set(body, next);
           i += 1;
           continue;
@@ -180,8 +232,23 @@ function parseFlags(args: string[]): {
     positional.push(arg);
   }
 
-  return { positional, bool, opts };
+  return { positional, bool, opts, lists };
 }
+
+function appendList(lists: Map<string, string[]>, key: string, value: string): void {
+  const existing = lists.get(key) ?? [];
+  existing.push(value);
+  lists.set(key, existing);
+}
+
+const LIST_OPTION_NAMES = new Set([
+  "decision",
+  "decisions",
+  "change",
+  "changes",
+  "question",
+  "questions",
+]);
 
 function printHelp(): void {
   const info = getSpecInfo();
@@ -193,6 +260,7 @@ Usage:
   pi-okf index <bundle-path> [--write]
   pi-okf pack <bundle-path> [--out <path>] [--no-okf]
   pi-okf inspect <file.md> [--json]
+  pi-okf capture <bundle-path> --summary <text> [--title <text>] [--decision <text>...] [--change <text>...] [--question <text>...]
   pi-okf --spec-info [--json]
   pi-okf --help | --version
 

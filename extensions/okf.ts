@@ -4,7 +4,9 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { withFileMutationQueue } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import {
+  captureSession,
   diffSources,
+  formatCaptureReport,
   formatDiffReport,
   formatInspectionReport,
   formatValidationReport,
@@ -52,6 +54,26 @@ export default function okfExtension(pi: ExtensionAPI): void {
     handler: async (args, ctx) => {
       const report = await diffSources(ctx.cwd, { path: firstArgument(args) ?? "." });
       ctx.ui.notify(formatDiffReport(report), "info");
+    },
+  });
+
+  pi.registerCommand("okf-capture", {
+    description: "Capture the current session's decisions, changes, and open questions into the bundle's log.md",
+    handler: async (args, ctx) => {
+      const tokens = splitArguments(args);
+      const bundleArg = tokens.shift() ?? "okf";
+      const inlineSummary = tokens.join(" ").trim();
+      const bundlePath = resolveFromCwd(ctx.cwd, bundleArg);
+      const summary =
+        inlineSummary ||
+        `Session capture invoked from /okf-capture at ${new Date().toISOString()}. Add decisions, changes, and questions by calling the okf_capture tool.`;
+      const report = await withFileMutationQueue(join(bundlePath, "log.md"), () =>
+        captureSession(bundlePath, { summary }),
+      );
+      ctx.ui.notify(
+        formatCaptureReport(report),
+        report.validation.errors.length === 0 ? "info" : "error",
+      );
     },
   });
 
@@ -131,6 +153,41 @@ export default function okfExtension(pi: ExtensionAPI): void {
       const report = await validateBundle(resolveFromCwd(ctx.cwd, params.path ?? "okf"), profile);
       return {
         content: [{ type: "text", text: formatValidationReport(report) }],
+        details: report,
+      };
+    },
+  });
+
+  pi.registerTool({
+    name: "okf_capture",
+    label: "Capture OKF Session",
+    description: "Capture the current session's decisions, changes, and open questions into the OKF bundle's log.md as a dated entry.",
+    promptSnippet: "Capture the current session as a dated entry in the OKF bundle's log.md",
+    promptGuidelines: [
+      "Use okf_capture at the end of a meaningful session to record what was decided, what changed, and which questions remain open.",
+      "Pass a short title, a one-line summary, and bullets for decisions, changes, and open questions. Do not include secrets or unsupported assumptions.",
+    ],
+    parameters: Type.Object({
+      title: Type.Optional(Type.String({ description: "Short title for this session capture." })),
+      summary: Type.String({ description: "Concise summary of the session's important outcome." }),
+      decisions: Type.Optional(Type.Array(Type.String(), { description: "Decisions explicitly made during the session." })),
+      changes: Type.Optional(Type.Array(Type.String(), { description: "Meaningful implementation or workflow changes from the session." })),
+      questions: Type.Optional(Type.Array(Type.String(), { description: "Important unresolved questions or follow-ups." })),
+      path: Type.Optional(Type.String({ description: "Bundle directory, relative to the current working directory. Defaults to okf." })),
+    }),
+    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+      const bundlePath = resolveFromCwd(ctx.cwd, params.path ?? "okf");
+      const report = await withFileMutationQueue(join(bundlePath, "log.md"), () =>
+        captureSession(bundlePath, {
+          title: params.title,
+          summary: params.summary,
+          decisions: params.decisions,
+          changes: params.changes,
+          questions: params.questions,
+        }),
+      );
+      return {
+        content: [{ type: "text", text: formatCaptureReport(report) }],
         details: report,
       };
     },
