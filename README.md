@@ -155,6 +155,16 @@ For an ongoing authoring session, use the Pi `okf_diff` tool (or `/okf-diff [pat
 
 At the end of a meaningful session, call the `okf_capture` tool (or `/okf-capture [bundle-path] [summary...]`) to append a dated entry with decisions, changes, and open questions to `/okf/log.md`. Pass structured args to the tool when bullets are needed; the slash command stays light and treats everything after the bundle path as the summary.
 
+To prune accumulated log entries down to durable knowledge, run `/okf-compact`:
+
+```text
+/okf-compact
+/okf-compact aggressive
+/okf-compact conservative keep the migration decisions, drop everything before June
+```
+
+The first argument sets the aggressiveness: `conservative` (remove only clearly superseded or duplicated entries), `balanced` (default; also drop chatter and transient details), or `aggressive` (keep only standing decisions, constraints, and open questions, summarizing older groups). Any remaining arguments are treated as additional focus or guidance.
+
 ## Contributing
 
 Issues and PRs: [github.com/kaishin/pi-okf](https://github.com/kaishin/pi-okf).

@@ -49,6 +49,16 @@ export default function okfExtension(pi: ExtensionAPI): void {
     },
   });
 
+  pi.registerCommand("okf-compact", {
+    description: "Compact OKF log files, keeping only durable, future-relevant knowledge",
+    handler: async (args, ctx) => {
+      const [level, ...rest] = splitArguments(args);
+      const aggressiveness = ["conservative", "balanced", "aggressive"].includes(level) ? level : undefined;
+      const guidance = (aggressiveness ? rest : [level, ...rest]).filter(Boolean).join(" ");
+      await ctx.sendUserMessage(compactPrompt(aggressiveness ?? "balanced", guidance));
+    },
+  });
+
   pi.registerCommand("okf-diff", {
     description: "Show files changed since a git ref (default HEAD) — useful for scoping OKF bundle authoring to uncommitted work",
     handler: async (args, ctx) => {
@@ -205,6 +215,26 @@ export default function okfExtension(pi: ExtensionAPI): void {
       systemPrompt: `${event.systemPrompt}\n\nOKF workflow: inspect available product, schema, analytics, and dashboard sources first. Record unknown facts in /log.md under \"Questions for maintainers\"; never invent business rules, SQL, or dashboard behavior. Non-reserved concept files need YAML frontmatter and bundle-relative links. Validate before declaring the bundle complete.`,
     };
   });
+}
+
+function compactPrompt(aggressiveness: string, guidance: string): string {
+  return `Compact the \`log.md\` files in the OKF bundle at \`okf/\` so they keep only durable, future-relevant knowledge.
+
+Read every \`log.md\` in the bundle. For each dated group and list entry, decide whether it still helps a future reader or agent:
+
+- Keep decisions, constraints, tradeoffs, and their rationale; unresolved questions that remain open; pointers to sources of truth; and facts that concept documents do not already cover.
+- Promote durable facts that belong in a concept document into the nearest concept file first, then remove them from the log.
+- Drop entries that are superseded by newer entries, fully captured in concept documents, routine progress chatter, transient debugging details, or references to work that no longer exists.
+
+Merge duplicate entries, keep dates newest first in \`YYYY-MM-DD\` form, and preserve the log's list formatting and any producer-defined frontmatter. Never delete an unresolved question that is still open, and never invent facts to replace removed ones. If entries were promoted into concept files, refresh the affected \`index.md\` links as needed.
+
+Apply the \`${aggressiveness}\` aggressiveness level:
+
+- \`conservative\`: remove only entries that are clearly superseded or already fully captured in concept documents. When in doubt, keep the entry.
+- \`balanced\`: also drop routine progress chatter, transient debugging details, and duplicates, while keeping decisions, rationale, constraints, and open questions.
+- \`aggressive\`: keep only what is still directly useful for future work. Collapse older date groups into brief summaries, drop resolved questions and historical context, and retain just open questions, standing decisions, and constraints.
+
+${guidance ? `Additional focus or guidance: ${guidance}\n\n` : ""}When finished, run the \`okf_validate\` tool and report what was kept, promoted, and removed, plus the final validator result.`;
 }
 
 function splitArguments(args: string): string[] {
