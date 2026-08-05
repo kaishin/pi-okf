@@ -22,11 +22,17 @@ const OKF_PROMPT_PATTERN = /(?:\bOKF\b|open knowledge format|\bokf\/)/i;
 
 export default function okfExtension(pi: ExtensionAPI): void {
   pi.registerCommand("okf-init", {
-    description: "Create a safe, empty OKF bundle skeleton (default: okf)",
+    description: "Create an evidence-backed OKF bundle",
     handler: async (args, ctx) => {
-      const bundlePath = resolveFromCwd(ctx.cwd, firstArgument(args) ?? "okf");
-      const report = await withFileMutationQueue(join(bundlePath, "index.md"), () => initializeBundle(bundlePath));
-      ctx.ui.notify(summarizeInit(report), "info");
+      await ctx.sendUserMessage(initPrompt(args.trim()));
+    },
+  });
+
+  pi.registerCommand("okf-update", {
+    description: "Update OKF bundle from repo, git diff, or session (args: [session|diff])",
+    handler: async (args, ctx) => {
+      const { mode, rest } = parseUpdateArgs(args);
+      await ctx.sendUserMessage(updatePrompt(mode, rest));
     },
   });
 
@@ -59,34 +65,6 @@ export default function okfExtension(pi: ExtensionAPI): void {
     },
   });
 
-  pi.registerCommand("okf-diff", {
-    description: "Show files changed since a git ref (default HEAD) — useful for scoping OKF bundle authoring to uncommitted work",
-    handler: async (args, ctx) => {
-      const report = await diffSources(ctx.cwd, { path: firstArgument(args) ?? "." });
-      ctx.ui.notify(formatDiffReport(report), "info");
-    },
-  });
-
-  pi.registerCommand("okf-capture", {
-    description: "Capture the current session's decisions, changes, and open questions into the bundle's log.md",
-    handler: async (args, ctx) => {
-      const tokens = splitArguments(args);
-      const bundleArg = tokens.shift() ?? "okf";
-      const inlineSummary = tokens.join(" ").trim();
-      const bundlePath = resolveFromCwd(ctx.cwd, bundleArg);
-      const summary =
-        inlineSummary ||
-        `Session capture invoked from /okf-capture at ${new Date().toISOString()}. Add decisions, changes, and questions by calling the okf_capture tool.`;
-      const report = await withFileMutationQueue(join(bundlePath, "log.md"), () =>
-        captureSession(bundlePath, { summary }),
-      );
-      ctx.ui.notify(
-        formatCaptureReport(report),
-        report.validation.errors.length === 0 ? "info" : "error",
-      );
-    },
-  });
-
   pi.registerTool({
     name: "okf_inspect",
     label: "Inspect OKF Sources",
@@ -111,7 +89,7 @@ export default function okfExtension(pi: ExtensionAPI): void {
     description: "List files changed since a git ref (default HEAD) so OKF bundle authoring can be scoped to uncommitted work.",
     promptSnippet: "List changed files relative to a git ref",
     promptGuidelines: [
-      "Use okf_diff to scope an OKF authoring pass to recently changed files. Pass base='origin/main' (or another ref) when capturing knowledge from a wider range of changes.",
+      "Use okf_diff when /okf-update diff runs, or to scope an OKF authoring pass to recently changed files. Pass base='origin/main' (or another ref) for a wider window.",
     ],
     parameters: Type.Object({
       base: Type.Optional(Type.String({ description: "Git ref to diff against. Defaults to HEAD (uncommitted changes). Use origin/main, a SHA, or a tag for a wider window." })),
@@ -171,10 +149,10 @@ export default function okfExtension(pi: ExtensionAPI): void {
   pi.registerTool({
     name: "okf_capture",
     label: "Capture OKF Session",
-    description: "Capture the current session's decisions, changes, and open questions into the OKF bundle's log.md as a dated entry.",
-    promptSnippet: "Capture the current session as a dated entry in the OKF bundle's log.md",
+    description: "Append durable decisions, changes, and open questions to the OKF bundle's log.md when they do not belong in a concept file.",
+    promptSnippet: "Append a dated log entry when concepts are not the right place",
     promptGuidelines: [
-      "Use okf_capture at the end of a meaningful session to record what was decided, what changed, and which questions remain open.",
+      "Prefer updating concept files and indexes for durable product knowledge. Use okf_capture only for standing decisions, open questions, or history that should stay in log.md.",
       "Pass a short title, a one-line summary, and bullets for decisions, changes, and open questions. Do not include secrets or unsupported assumptions.",
     ],
     parameters: Type.Object({
@@ -212,9 +190,82 @@ export default function okfExtension(pi: ExtensionAPI): void {
   pi.on("before_agent_start", (event) => {
     if (!OKF_PROMPT_PATTERN.test(event.prompt)) return;
     return {
-      systemPrompt: `${event.systemPrompt}\n\nOKF workflow: inspect available product, schema, analytics, and dashboard sources first. Record unknown facts in /log.md under \"Questions for maintainers\"; never invent business rules, SQL, or dashboard behavior. Non-reserved concept files need YAML frontmatter and bundle-relative links. Validate before declaring the bundle complete.`,
+      systemPrompt: `${event.systemPrompt}\n\nOKF workflow: inspect available product, schema, analytics, and dashboard sources first. Prefer concept files and indexes for durable knowledge; use log.md for history and open questions. Record unknown facts in /log.md under \"Questions for maintainers\"; never invent business rules, SQL, or dashboard behavior. Non-reserved concept files need YAML frontmatter and bundle-relative links. Validate before declaring the bundle complete.`,
     };
   });
+}
+
+const AUTHORING_RULES = `Follow the Open Knowledge Format v0.1 specification:
+
+- Treat the configured bundle directory as the bundle root.
+- Store each non-reserved concept as a UTF-8 Markdown file with YAML frontmatter. A non-empty \`type\` is required. Include \`title\`, \`description\`, \`tags\`, and an ISO 8601 UTC \`timestamp\` whenever the source supports them. Include \`resource\` only when a canonical URI is known; never invent one.
+- Reserve \`index.md\` for progressive-disclosure listings and \`log.md\` for date-grouped history. They are not concept documents. Keep log dates newest first in \`YYYY-MM-DD\` form.
+- Prefer bundle-relative links such as \`/tables/subscriptions.md\` between concepts.
+- Use concise, structural Markdown. Explain what a concept means, where its source lives, how it is calculated or used, caveats, and related concepts when those facts are supported.
+- Do not invent business rules, formulas, joins, schema details, ownership, dashboard behavior, or URLs. Record unresolved facts as dated \`**Question**\` entries in the nearest \`log.md\`.
+- Preserve producer-defined frontmatter fields and supported existing knowledge when updating files.
+- Run the \`okf_validate\` tool before finishing and resolve every conformance error. Broken links and missing recommended metadata are warnings, not reasons to fabricate content.`;
+
+type UpdateMode = "repo" | "diff" | "session";
+
+function parseUpdateArgs(args: string): { mode: UpdateMode; rest: string } {
+  const tokens = splitArguments(args);
+  const first = tokens[0];
+  if (first === "session" || first === "diff") {
+    return { mode: first, rest: tokens.slice(1).join(" ") };
+  }
+  return { mode: "repo", rest: args.trim() };
+}
+
+function initPrompt(guidance: string): string {
+  return `Initialize an OKF bundle in \`okf/\` that captures the repository's most useful domain knowledge for humans and AI agents.
+
+Before writing, inspect the repository broadly. Look for product and business documentation, application models, database schemas and migrations, analytics definitions, queries, dashboards, API contracts, runbooks, and configuration. Use focused searches and read authoritative sources; do not infer commercial semantics from names alone. Optionally run the \`okf_diff\` tool first to scope to recent changes, and \`okf_inspect\` / \`okf_init\` for source inventory and missing scaffolding.
+
+Choose a hierarchy and concept types that fit the evidence. Do not force a SaaS-specific template, but prioritize core commercial and operational concepts such as metrics, tables, dashboards, APIs, and playbooks when they exist. Create useful \`index.md\` files and a root \`log.md\`.
+
+${AUTHORING_RULES}
+
+${guidance ? `Additional user guidance: ${guidance}\n\n` : ""}When finished, summarize every file created or changed, list unresolved questions, and report the final validator result.`;
+}
+
+function updateSourceBlock(mode: UpdateMode, rest: string): string {
+  if (mode === "diff") {
+    return `Source mode: **diff** (hard arg \`diff\`).
+
+1. Run the \`okf_diff\` tool first. Optional next token is a git ref (default HEAD = uncommitted changes); further tokens are focus: ${rest || "(none)"}.
+2. Read the changed files and their direct dependencies as evidence.
+3. Update **concept files and indexes** for knowledge those changes support. Use \`log.md\` only for dated history, open questions, or decisions that do not belong in a concept.
+4. Do not broaden into unrelated areas of the repo.`;
+  }
+
+  if (mode === "session") {
+    return `Source mode: **session** (hard arg \`session\`).
+
+1. Review this conversation and work completed in the worktree. Extract evidence-backed decisions, implementation facts, tradeoffs, constraints, meaningful changes, and unresolved questions.
+2. Prefer writing or updating **concept files and indexes** when the session established durable product/domain knowledge. Session update is not log-only.
+3. Use \`log.md\` (via \`okf_capture\` or direct edit) only for standing decisions, open questions, and history that should not live in a concept file.
+4. Skip routine chatter, secrets, and unsupported assumptions. Focus: ${rest || "(none)"}.`;
+  }
+
+  return `Source mode: **repo** (no hard arg — full repository evidence).
+
+1. Read the current bundle in \`okf/\` first.
+2. Inspect authoritative sources (docs, models, schemas, analytics, APIs, runbooks, config). Do not infer commercial semantics from names alone.
+3. Fix stale claims, missing concepts, broken relationships, and stale indexes with the smallest evidence-backed edits.
+4. Write concepts and indexes first; use \`log.md\` for meaningful update history and open questions. Focus: ${rest || "(none)"}.`;
+}
+
+function updatePrompt(mode: UpdateMode, rest: string): string {
+  return `Update the existing OKF bundle in \`okf/\`.
+
+${updateSourceBlock(mode, rest)}
+
+Always prefer concept files and indexes for durable knowledge. Logs are secondary.
+
+${AUTHORING_RULES}
+
+When finished, summarize every file created, changed, or removed, list unresolved questions, and report the final validator result.`;
 }
 
 function compactPrompt(aggressiveness: string, guidance: string): string {

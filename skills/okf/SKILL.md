@@ -1,19 +1,40 @@
 ---
 name: okf
-description: Create and maintain evidence-backed Open Knowledge Format (OKF) bundles.
+description: Initialize, update, validate, and compact Open Knowledge Format (OKF) v0.1 bundles. Use when the user mentions OKF, knowledge bundles, okf/, knowledge catalog, or asks to document domain knowledge as Markdown with YAML frontmatter.
 ---
 
 # Open Knowledge Format bundles
 
 Use this skill when creating, updating, or reviewing an OKF bundle.
 
-1. When documenting an ongoing change, run `okf_diff` first. Its default `HEAD` comparison includes staged, unstaged, and untracked files; pass `base` (such as `origin/main`) to capture a wider window. Use the result to scope the inspection.
-2. Run `okf_inspect` and then read the relevant source files. Look for product documentation, database/schema artifacts, analytics definitions, and dashboard configuration.
-3. Run `okf_init` only to create missing scaffolding. It creates `index.md`, `log.md`, and the common category directories, but intentionally creates no business concepts.
-4. Write one concise Markdown file per verified concept. Every non-reserved `.md` file requires YAML frontmatter. For catalog-style bundles, include `type`, `title`, `description`, `resource`, `tags`, and an ISO 8601 UTC `timestamp`.
-5. Describe source location, calculation or use, caveats, and related concepts using bundle-relative links such as `/tables/subscriptions.md`.
-6. Never invent business rules, SQL, metric definitions, data lineage, owners, or dashboard behavior. Add unavailable facts to `log.md` under **Questions for maintainers**.
-7. Run `okf_validate` before saying the bundle is complete. Use its default `catalog` profile for the common metadata profile; use `core` only when checking the OKF v0.1 minimum requirement of a non-empty `type` field.
-8. Before wrapping up a session with meaningful decisions, call `okf_capture` (or run `/okf-capture [bundle-path] [summary...]`) to append a dated entry — title, one-line summary, and bulleted lists for decisions, changes, and open questions — under `## YYYY-MM-DD` in `log.md`. The capture step keeps the log authoritative without duplicating what already lives in concept files.
+1. When scoping to recent changes, run `okf_diff` (or `/okf-update diff`). Default `HEAD` includes staged, unstaged, and untracked files; pass `base` such as `origin/main` for a wider window.
+2. Optionally run `okf_inspect` for a source inventory, then read the relevant files.
+3. Run `okf_init` only to create missing scaffolding (empty skeleton). Prefer `/okf-init` for full evidence-backed authoring.
+4. Write one concise Markdown file per verified concept under the bundle directory (default `okf/`). Every non-reserved `.md` file requires YAML frontmatter with a non-empty `type`. Prefer also `title`, `description`, `tags`, and an ISO 8601 UTC `timestamp`. Include `resource` only when a canonical URI is known.
+5. Prefer **concept files and indexes** for durable knowledge. Use `log.md` for history, open questions, and decisions that do not belong in a concept — not as the primary capture target.
+6. Never invent business rules, SQL, metric definitions, data lineage, owners, or dashboard behavior. Add unavailable facts to `log.md` under dated `**Question**` entries.
+7. Run `okf_validate` before saying the bundle is complete.
 
-`index.md` and `log.md` are reserved filenames. Keep the index useful for navigation and the log chronological and explicit about unresolved questions.
+## Commands
+
+- `/okf-init` — inspect the repo and create an evidence-backed bundle
+- `/okf-update [session|diff]` — update concepts/indexes from full repo (no arg), git diff, or this session
+- `/okf-validate` — report conformance errors and quality warnings
+- `/okf-compact` — prune logs to durable knowledge (`conservative` | `balanced` | `aggressive`)
+- `/okf-inspect` — inventory likely product/schema/analytics sources
+
+### `/okf-update` hard args
+
+| Args | Source |
+| --- | --- |
+| *(none)* or free-form focus | Full repository evidence |
+| `diff [ref] [focus…]` | Git changes via `okf_diff` |
+| `session [focus…]` | Conversation + work — concepts/indexes first, not log-only |
+
+## Tools
+
+- `okf_validate` — deterministic OKF v0.1 validation
+- `okf_diff` — git changed-file inventory for scoping work
+- `okf_capture` — append a dated log entry when log is the right place
+- `okf_init` — safe empty bundle skeleton (no concepts)
+- `okf_inspect` — read-only source inventory before authoring

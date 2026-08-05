@@ -1,7 +1,4 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import test from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import okfExtension from "../extensions/okf.ts";
@@ -28,34 +25,48 @@ function createPiDevHarness(): { pi: ExtensionAPI; commands: Command[]; tools: T
   return { pi, commands, tools, hooks };
 }
 
-test("Pi development harness loads the extension's public API and hooks", async (t) => {
-  const root = await mkdtemp(join(tmpdir(), "pi-okf-harness-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
-
+test("Pi development harness loads the extension's public API and hooks", async () => {
   const harness = createPiDevHarness();
   okfExtension(harness.pi);
 
-  assert.deepEqual(harness.commands.map((command) => command.name).sort(), ["okf-capture", "okf-compact", "okf-diff", "okf-init", "okf-inspect", "okf-validate"]);
+  assert.deepEqual(
+    harness.commands.map((command) => command.name).sort(),
+    ["okf-compact", "okf-init", "okf-inspect", "okf-update", "okf-validate"],
+  );
   assert.deepEqual(harness.tools.map((tool) => tool.name).sort(), ["okf_capture", "okf_diff", "okf_init", "okf_inspect", "okf_validate"]);
   assert.deepEqual(harness.hooks.map((hook) => hook.event).sort(), ["before_agent_start", "session_start"]);
 
-  const notices: Array<{ message: string; level: string }> = [];
+  const sent: string[] = [];
+  const send = { sendUserMessage: async (text: string) => void sent.push(text) };
+
   const init = harness.commands.find((command) => command.name === "okf-init");
   assert.ok(init);
-  await init.handler("knowledge", {
-    cwd: root,
-    ui: { notify: (message: string, level: string) => notices.push({ message, level }) },
-  });
-  assert.match(notices[0]?.message ?? "", /Initialized/);
+  await init.handler("focus on billing", send);
+  assert.match(sent[0] ?? "", /Initialize an OKF bundle/);
+  assert.match(sent[0] ?? "", /Additional user guidance: focus on billing/);
 
-  const sent: string[] = [];
+  const update = harness.commands.find((command) => command.name === "okf-update");
+  assert.ok(update);
+  await update.handler("", send);
+  assert.match(sent[1] ?? "", /Source mode: \*\*repo\*\*/);
+  await update.handler("diff origin/main billing", send);
+  assert.match(sent[2] ?? "", /Source mode: \*\*diff\*\*/);
+  assert.match(sent[2] ?? "", /origin\/main billing/);
+  await update.handler("session architecture decisions", send);
+  assert.match(sent[3] ?? "", /Source mode: \*\*session\*\*/);
+  assert.match(sent[3] ?? "", /not log-only/);
+  assert.match(sent[3] ?? "", /architecture decisions/);
+  await update.handler("refresh metrics", send);
+  assert.match(sent[4] ?? "", /Source mode: \*\*repo\*\*/);
+  assert.match(sent[4] ?? "", /refresh metrics/);
+
   const compact = harness.commands.find((command) => command.name === "okf-compact");
   assert.ok(compact);
-  await compact.handler("aggressive drop everything before June", { sendUserMessage: async (text: string) => void sent.push(text) });
-  assert.match(sent[0] ?? "", /`aggressive` aggressiveness level/);
-  assert.match(sent[0] ?? "", /Additional focus or guidance: drop everything before June/);
-  await compact.handler("", { sendUserMessage: async (text: string) => void sent.push(text) });
-  assert.match(sent[1] ?? "", /`balanced` aggressiveness level/);
+  await compact.handler("aggressive drop everything before June", send);
+  assert.match(sent[5] ?? "", /`aggressive` aggressiveness level/);
+  assert.match(sent[5] ?? "", /Additional focus or guidance: drop everything before June/);
+  await compact.handler("", send);
+  assert.match(sent[6] ?? "", /`balanced` aggressiveness level/);
 
   const beforeAgentStart = harness.hooks.find((hook) => hook.event === "before_agent_start");
   assert.ok(beforeAgentStart);

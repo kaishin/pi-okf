@@ -151,9 +151,45 @@ pi install npm:pi-okf
 pi -e /absolute/path/to/pi-okf
 ```
 
-For an ongoing authoring session, use the Pi `okf_diff` tool (or `/okf-diff [path]`) before `okf_inspect`. It lists staged, unstaged, and untracked files relative to `HEAD`, so the agent can read the changed sources before updating `/okf`. The tool accepts `base` (for example, `origin/main`), `path`, and `includeUntracked` when a broader or narrower change window is needed.
+### Shared slash commands (aligned with claude-okf / opencode-okf)
 
-At the end of a meaningful session, call the `okf_capture` tool (or `/okf-capture [bundle-path] [summary...]`) to append a dated entry with decisions, changes, and open questions to `/okf/log.md`. Pass structured args to the tool when bullets are needed; the slash command stays light and treats everything after the bundle path as the summary.
+| Command | Role |
+|---|---|
+| `/okf-init` | Inspect the repo and author an evidence-backed bundle |
+| `/okf-update [session\|diff]` | Update concepts/indexes from full repo (no arg), git diff, or this session |
+| `/okf-validate` | Report conformance errors and quality warnings |
+| `/okf-compact` | Prune logs to durable knowledge |
+
+`/okf-update` hard args:
+
+| Args | Source |
+|---|---|
+| *(none)* or free-form focus | Full repository evidence |
+| `diff [ref] [focus…]` | Git changes via `okf_diff` (default HEAD) |
+| `session [focus…]` | Conversation + work — concepts/indexes first, not log-only |
+
+### Shared tools
+
+| Tool | Role |
+|---|---|
+| `okf_validate` | Deterministic OKF v0.1 validation |
+| `okf_diff` | Git changed-file inventory (used by `/okf-update diff`) |
+| `okf_capture` | Append a dated log entry when log is the right place |
+
+### Pi-only helpers
+
+| Command / tool | Role |
+|---|---|
+| `okf_init` | Empty bundle scaffolding only (no concepts) |
+| `/okf-inspect` / `okf_inspect` | Inventory likely product/schema/analytics sources |
+
+Examples:
+
+```text
+/okf-update
+/okf-update diff origin/main
+/okf-update session architecture decisions
+```
 
 To prune accumulated log entries down to durable knowledge, run `/okf-compact`:
 
