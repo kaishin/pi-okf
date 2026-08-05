@@ -63,10 +63,17 @@ test("Pi development harness loads the extension's public API and hooks", async 
   const compact = harness.commands.find((command) => command.name === "okf-compact");
   assert.ok(compact);
   await compact.handler("aggressive drop everything before June", send);
+  assert.match(sent[5] ?? "", /Scope: \*\*logs\*\*/);
   assert.match(sent[5] ?? "", /`aggressive` aggressiveness level/);
   assert.match(sent[5] ?? "", /Additional focus or guidance: drop everything before June/);
   await compact.handler("", send);
+  assert.match(sent[6] ?? "", /Scope: \*\*logs\*\*/);
   assert.match(sent[6] ?? "", /`balanced` aggressiveness level/);
+  await compact.handler("all aggressive metrics only", send);
+  assert.match(sent[7] ?? "", /Scope: \*\*all\*\*/);
+  assert.match(sent[7] ?? "", /whole bundle/);
+  assert.match(sent[7] ?? "", /`aggressive` aggressiveness level/);
+  assert.match(sent[7] ?? "", /Additional focus or guidance: metrics only/);
 
   const beforeAgentStart = harness.hooks.find((hook) => hook.event === "before_agent_start");
   assert.ok(beforeAgentStart);

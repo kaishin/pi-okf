@@ -158,7 +158,7 @@ pi -e /absolute/path/to/pi-okf
 | `/okf-init` | Inspect the repo and author an evidence-backed bundle |
 | `/okf-update [session\|diff]` | Update concepts/indexes from full repo (no arg), git diff, or this session |
 | `/okf-validate` | Report conformance errors and quality warnings |
-| `/okf-compact` | Prune logs to durable knowledge |
+| `/okf-compact [all]` | Prune logs, or whole bundle (concepts, indexes, logs) with `all` |
 
 `/okf-update` hard args:
 
@@ -191,16 +191,22 @@ Examples:
 /okf-update session architecture decisions
 ```
 
-To prune accumulated log entries down to durable knowledge, run `/okf-compact`:
+To prune accumulated knowledge, run `/okf-compact`:
 
 ```text
 /okf-compact
 /okf-compact aggressive
+/okf-compact all
+/okf-compact all aggressive
 /okf-compact conservative keep the migration decisions, drop everything before June
 ```
 
-The first argument sets the aggressiveness: `conservative` (remove only clearly superseded or duplicated entries), `balanced` (default; also drop chatter and transient details), or `aggressive` (keep only standing decisions, constraints, and open questions, summarizing older groups). Any remaining arguments are treated as additional focus or guidance.
+| Args | Scope |
+|---|---|
+| *(none)* or aggressiveness/focus only | **logs** only |
+| `all` *[aggressiveness] [focus…]* | **all** — concepts, indexes, and logs |
 
+Optional aggressiveness: `conservative` | `balanced` (default) | `aggressive`.
 ## Contributing
 
 Issues and PRs: [github.com/kaishin/pi-okf](https://github.com/kaishin/pi-okf).

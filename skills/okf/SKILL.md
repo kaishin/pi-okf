@@ -20,7 +20,7 @@ Use this skill when creating, updating, or reviewing an OKF bundle.
 - `/okf-init` — inspect the repo and create an evidence-backed bundle
 - `/okf-update [session|diff]` — update concepts/indexes from full repo (no arg), git diff, or this session
 - `/okf-validate` — report conformance errors and quality warnings
-- `/okf-compact` — prune logs to durable knowledge (`conservative` | `balanced` | `aggressive`)
+- `/okf-compact [all]` — prune logs, or whole bundle with `all` (`conservative` | `balanced` | `aggressive`)
 - `/okf-inspect` — inventory likely product/schema/analytics sources
 
 ### `/okf-update` hard args
