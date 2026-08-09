@@ -153,6 +153,10 @@ pi -e /absolute/path/to/pi-okf
 
 ### Shared slash commands (aligned with claude-okf / opencode-okf)
 
+The authoring aliases `/okf-init`, `/okf-update`, and `/okf-compact` are discovered as package prompt templates, then transformed by the extension into an invocation of the bundled `okf` skill. Pi renders the skill instructions as a compact, expandable skill block instead of inserting the full generated workflow as a visible user message. Deterministic commands such as `/okf-validate` remain extension commands.
+
+You can also invoke the skill directly, for example `/skill:okf update session`.
+
 | Command | Role |
 |---|---|
 | `/okf-init` | Inspect the repo and author an evidence-backed bundle |

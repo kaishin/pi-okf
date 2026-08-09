@@ -61,11 +61,21 @@ test("Pi RPC harness loads the package and runs /okf-inspect without a model", a
   });
 
   assert.doesNotMatch(result.stderr, /^Error:/m);
-  const commands = result.records.find((record) => record.id === "commands")?.data?.commands ?? [];
-  const names = commands.map((command: { name: string }) => command.name);
+  const commands = (result.records.find((record) => record.id === "commands")?.data?.commands ?? []) as Array<{
+    name: string;
+    source: string;
+  }>;
+  const names = commands.map((command) => command.name);
+  const commandsByName = new Map(commands.map((command) => [command.name, command] as const));
   for (const name of ["okf-init", "okf-update", "okf-validate", "okf-compact", "okf-inspect", "skill:okf"]) {
     assert.ok(names.includes(name), `missing ${name}`);
   }
+  for (const name of ["okf-init", "okf-update", "okf-compact"]) {
+    assert.equal(commandsByName.get(name)?.source, "prompt", `${name} should be a prompt-backed alias`);
+  }
+  assert.equal(commandsByName.get("okf-validate")?.source, "extension");
+  assert.equal(commandsByName.get("okf-inspect")?.source, "extension");
+  assert.equal(commandsByName.get("skill:okf")?.source, "skill");
   assert.ok(!names.includes("okf-capture"), "okf-capture slash command should be removed");
   assert.ok(!names.includes("okf-diff"), "okf-diff slash command should be removed");
   assert.equal(result.records.find((record) => record.id === "inspect")?.success, true);

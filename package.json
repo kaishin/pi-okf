@@ -1,6 +1,6 @@
 {
   "name": "pi-okf",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "CLI for creating and validating Open Knowledge Format (OKF) v0.1 Draft bundles",
   "license": "MIT",
   "repository": {
@@ -27,6 +27,7 @@
     "dist",
     "src",
     "extensions/**/*.ts",
+    "prompts/**/*.md",
     "skills/**/*.md",
     "README.md",
     "LICENSE"
@@ -46,6 +47,9 @@
   "pi": {
     "extensions": [
       "./extensions/okf.ts"
+    ],
+    "prompts": [
+      "./prompts"
     ],
     "skills": [
       "./skills"
