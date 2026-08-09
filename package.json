@@ -1,6 +1,6 @@
 {
   "name": "pi-okf",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "CLI for creating and validating Open Knowledge Format (OKF) v0.1 Draft bundles",
   "license": "MIT",
   "repository": {

@@ -23,16 +23,16 @@ const OKF_PROMPT_PATTERN = /(?:\bOKF\b|open knowledge format|\bokf\/)/i;
 export default function okfExtension(pi: ExtensionAPI): void {
   pi.registerCommand("okf-init", {
     description: "Create an evidence-backed OKF bundle",
-    handler: async (args, ctx) => {
-      await ctx.sendUserMessage(initPrompt(args.trim()));
+    handler: async (args, _ctx) => {
+      pi.sendUserMessage(initPrompt(args.trim()));
     },
   });
 
   pi.registerCommand("okf-update", {
     description: "Update OKF bundle from repo, git diff, or session (args: [session|diff])",
-    handler: async (args, ctx) => {
+    handler: async (args, _ctx) => {
       const { mode, rest } = parseUpdateArgs(args);
-      await ctx.sendUserMessage(updatePrompt(mode, rest));
+      pi.sendUserMessage(updatePrompt(mode, rest));
     },
   });
 
@@ -57,9 +57,9 @@ export default function okfExtension(pi: ExtensionAPI): void {
 
   pi.registerCommand("okf-compact", {
     description: "Compact OKF logs, or the whole bundle with `all` (args: [all] [aggressiveness])",
-    handler: async (args, ctx) => {
+    handler: async (args, _ctx) => {
       const { scope, aggressiveness, rest } = parseCompactArgs(args);
-      await ctx.sendUserMessage(compactPrompt(scope, aggressiveness, rest));
+      pi.sendUserMessage(compactPrompt(scope, aggressiveness, rest));
     },
   });
 
