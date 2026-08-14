@@ -47,7 +47,11 @@ export async function initBundle(options: InitOptions): Promise<InitResult> {
 }
 
 function indexTemplate(name: string): string {
-  return `# ${name}
+  return `---
+okf_version: "0.2"
+---
+
+# ${name}
 
 Progressive disclosure index for this OKF bundle.
 
@@ -60,11 +64,9 @@ Progressive disclosure index for this OKF bundle.
 
 function logTemplate(): string {
   const today = new Date().toISOString().slice(0, 10);
-  return `# Bundle log
+  return `# Bundle Update Log
 
-## Updates
-
-### ${today}
+## ${today}
 
 - Bundle initialized with \`pi-okf init\`.
 
@@ -73,13 +75,16 @@ function logTemplate(): string {
 
 function conceptTemplate(name: string): string {
   const title = humanize(name);
+  const now = new Date().toISOString();
   return `---
 type: Concept
 title: ${title} example concept
 description: A sample concept document scaffolded by pi-okf init.
 tags:
   - example
-timestamp: ${new Date().toISOString()}
+generated:
+  by: process:pi-okf
+  at: "${now}"
 ---
 
 # ${title} example concept

@@ -266,11 +266,10 @@ Usage:
 
 Exit codes (validate):
   0  clean (no errors or warnings)
-  1  hard error (§2.2 / §6 / §7 violations, or missing bundle)
-  2  soft warnings only (§9 items; never hard-fail by default)
+  1  hard error (missing/invalid frontmatter, reserved-file structure, Attested Computation runtime, or missing bundle)
+  2  soft warnings only (recommended metadata, broken links, legacy v0.1 fields)
 
-Spec: ${info.specUrl}
-Pinned SHA: ${info.specSha}
+Spec: ${info.specUrl} (v${info.specVersion})
 `);
 }
 

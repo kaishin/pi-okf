@@ -1,7 +1,7 @@
 {
   "name": "pi-okf",
   "version": "0.3.4",
-  "description": "CLI for creating and validating Open Knowledge Format (OKF) v0.1 Draft bundles",
+  "description": "CLI for creating and validating Open Knowledge Format (OKF) v0.2 bundles",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -40,8 +40,8 @@
     "cli"
   ],
   "okf": {
-    "specVersion": "0.1-draft",
-    "specSha": "ee67a5ca27044ebe7c38385f5b6cffc2305a9c1a",
+    "specVersion": "0.2",
+    "specSha": "main",
     "specUrl": "https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md"
   },
   "pi": {

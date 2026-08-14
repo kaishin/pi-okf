@@ -8,7 +8,9 @@ tags:
   - extension
   - commands
   - testing
-timestamp: 2026-08-09T20:31:25Z
+generated:
+  by: process:pi-okf
+  at: "2026-08-14T00:00:00Z"
 ---
 
 # Pi extension integration
@@ -21,8 +23,9 @@ timestamp: 2026-08-09T20:31:25Z
 
 The package has two command execution patterns:
 
-- `/okf-init`, `/okf-update`, and `/okf-compact` are package prompt templates so Pi discovers them as slash commands. Before template expansion, the extension's `input` hook transforms each raw alias into `/skill:okf` plus a short workflow request and the original arguments. Pi then performs its built-in skill expansion and renders the full instructions as a compact, expandable skill block.
+- `/okf-init`, `/okf-update`, `/okf-upgrade`, and `/okf-compact` are package prompt templates so Pi discovers them as slash commands. Before template expansion, the extension's `input` hook transforms each raw alias into `/skill:okf` plus a short workflow request and the original arguments. Pi then performs its built-in skill expansion and renders the full instructions as a compact, expandable skill block.
 - `/okf-validate` and `/okf-inspect` remain deterministic extension commands. They resolve paths from `ctx.cwd` and report through `ctx.ui.notify(...)` without starting an LLM workflow.
+- `okf_spec` fetches the authoritative current specification from GoogleCloudPlatform/knowledge-catalog before authoring or upgrading.
 
 The prompt-template bodies provide short fallbacks if the aliases are loaded without the extension. The extension's LLM-callable tools use their execution context for the current working directory and return both textual content and structured details.
 
@@ -38,8 +41,10 @@ The prompt-template bodies provide short fallbacks if the aliases are loaded wit
 - `extensions/okf.ts`
 - `prompts/okf-init.md`
 - `prompts/okf-update.md`
+- `prompts/okf-upgrade.md`
 - `prompts/okf-compact.md`
 - `skills/okf/SKILL.md`
+- `extensions/core.ts`
 - `tests/pi-harness.test.ts`
 - `tsconfig.json`
 - `tsconfig.build.json`

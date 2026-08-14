@@ -33,8 +33,19 @@ test("Pi development harness loads extension tools, commands, and skill-backed a
     harness.commands.map((command) => command.name).sort(),
     ["okf-inspect", "okf-validate"],
   );
-  assert.deepEqual(harness.tools.map((tool) => tool.name).sort(), ["okf_capture", "okf_diff", "okf_init", "okf_inspect", "okf_validate"]);
-  assert.deepEqual(harness.hooks.map((hook) => hook.event).sort(), ["before_agent_start", "input", "session_start"]);
+  assert.deepEqual(harness.tools.map((tool) => tool.name).sort(), [
+    "okf_capture",
+    "okf_diff",
+    "okf_init",
+    "okf_inspect",
+    "okf_spec",
+    "okf_validate",
+  ]);
+  assert.deepEqual(harness.hooks.map((hook) => hook.event).sort(), [
+    "before_agent_start",
+    "input",
+    "session_start",
+  ]);
 
   const input = harness.hooks.find((hook) => hook.event === "input");
   assert.ok(input);
@@ -49,6 +60,11 @@ test("Pi development harness loads extension tools, commands, and skill-backed a
     text: "/skill:okf Run the /okf-update workflow.\nArguments: session architecture decisions",
     images: undefined,
   });
+  assert.deepEqual(input.handler({ text: "/okf-upgrade migrate timestamps" }), {
+    action: "transform",
+    text: "/skill:okf Run the /okf-upgrade workflow.\nArguments: migrate timestamps",
+    images: undefined,
+  });
   assert.deepEqual(input.handler({ text: "/okf-compact all aggressive" }), {
     action: "transform",
     text: "/skill:okf Run the /okf-compact workflow.\nArguments: all aggressive",
@@ -60,4 +76,5 @@ test("Pi development harness loads extension tools, commands, and skill-backed a
   assert.ok(beforeAgentStart);
   const guidance = beforeAgentStart.handler({ prompt: "Create an OKF bundle", systemPrompt: "Base" });
   assert.match(guidance?.systemPrompt ?? "", /never invent business rules/i);
+  assert.match(guidance?.systemPrompt ?? "", /okf_spec/);
 });

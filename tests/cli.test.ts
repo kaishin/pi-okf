@@ -50,11 +50,11 @@ describe("validate examples", () => {
     expect(result.stdout).toMatch(/^OK/m);
   });
 
-  it("broken-bundle exits 1 with §2.2 citation and file:line", () => {
+  it("broken-bundle exits 1 with §2.2 citation and file path", () => {
     const result = runCli(["validate", "examples/broken-bundle"]);
     expect(result.code).toBe(1);
     expect(result.stdout + result.stderr).toMatch(/§2\.2 item [12]/);
-    expect(result.stdout + result.stderr).toMatch(/\S+\.md:\d+/);
+    expect(result.stdout + result.stderr).toMatch(/\S+\.md:/);
   });
 
   it("soft-violation-bundle exits 2 with warnings only", () => {
@@ -112,14 +112,18 @@ describe("library API", () => {
     expect(exitCodeFor(report)).toBe(2);
   });
 
-  it("strict mode fails plain markdown without frontmatter", async () => {
-    const report = await validateBundle(
-      join(root, "examples/soft-violation-bundle"),
-      { strict: true },
+  it("missing concept frontmatter is a hard error", async () => {
+    const dir = await tempDir();
+    const { writeFile, mkdir } = await import("node:fs/promises");
+    await mkdir(dir, { recursive: true });
+    await writeFile(
+      join(dir, "index.md"),
+      '---\nokf_version: "0.2"\n---\n\n# Bundle\n\n* [X](x.md) - x\n',
+      "utf8",
     );
-    expect(report.errors.some((e) => e.message.includes("frontmatter"))).toBe(
-      true,
-    );
+    await writeFile(join(dir, "x.md"), "# No frontmatter\n", "utf8");
+    const report = await validateBundle(dir);
+    expect(report.errors.some((e) => e.message.includes("frontmatter"))).toBe(true);
   });
 
   it("initBundle creates reserved + concept files", async () => {
@@ -145,30 +149,42 @@ describe("library API", () => {
   });
 });
 
-describe("index.md §6", () => {
-  it("rejects index.md with frontmatter", async () => {
+describe("index.md", () => {
+  it("rejects nested index.md with frontmatter", async () => {
     const dir = await tempDir();
     const { writeFile, mkdir } = await import("node:fs/promises");
-    await mkdir(dir, { recursive: true });
+    await mkdir(join(dir, "metrics"), { recursive: true });
     await writeFile(
       join(dir, "index.md"),
-      "---\ntype: Index\n---\n\n# Bad index\n",
+      '---\nokf_version: "0.2"\n---\n\n# Bundle\n\n* [Metrics](metrics/index.md) - metrics\n',
       "utf8",
     );
     await writeFile(
-      join(dir, "ok.md"),
-      "---\ntype: Concept\ntitle: Ok\n---\n\n# Ok\n",
+      join(dir, "metrics", "index.md"),
+      '---\nokf_version: "0.1"\n---\n\nNo entries.\n',
       "utf8",
     );
     const report = await validateBundle(dir);
-    expect(report.errors.some((e) => e.rule === "§6")).toBe(true);
+    expect(
+      report.errors.some((e) => e.message.includes("Only the bundle-root")),
+    ).toBe(true);
+  });
+
+  it("requires okf_version on root index frontmatter", async () => {
+    const dir = await tempDir();
+    const { writeFile, mkdir } = await import("node:fs/promises");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "index.md"), "---\ntitle: Bundle\n---\n\n# Bundle\n\n* [X](x.md) - x\n", "utf8");
+    const report = await validateBundle(dir);
+    expect(report.errors.some((e) => e.message.includes("okf_version"))).toBe(true);
   });
 });
 
 describe("--spec-info", () => {
-  it("prints pinned SHA", () => {
+  it("prints OKF v0.2 pin", () => {
     const result = runCli(["--spec-info"]);
     expect(result.code).toBe(0);
-    expect(result.stdout).toMatch(/ee67a5ca27044ebe7c38385f5b6cffc2305a9c1a/);
+    expect(result.stdout).toMatch(/0\.2/);
+    expect(result.stdout).toMatch(/knowledge-catalog/);
   });
 });

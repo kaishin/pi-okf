@@ -8,6 +8,7 @@ import test from "node:test";
 import {
   captureSession,
   diffSources,
+  fetchOKFSpec,
   formatCaptureReport,
   initializeBundle,
   inspectProject,
@@ -32,6 +33,9 @@ test("initializeBundle creates reserved files without overwriting them", async (
   assert.deepEqual(first.created.sort(), ["index.md", "log.md"]);
 
   const indexPath = join(root, "okf", "index.md");
+  const index = await readFile(indexPath, "utf8");
+  assert.match(index, /okf_version:\s*"0\.2"/);
+
   await writeFile(indexPath, "# Kept\n", "utf8");
   const second = await initializeBundle(join(root, "okf"));
 
@@ -40,11 +44,12 @@ test("initializeBundle creates reserved files without overwriting them", async (
   assert.equal(await readFile(indexPath, "utf8"), "# Kept\n");
 });
 
-test("catalog validation accepts complete concept metadata and catches broken links", async (t) => {
+test("validation accepts complete v0.2 concept metadata and catches broken links", async (t) => {
   const root = await temporaryDirectory();
   t.after(() => rm(root, { recursive: true, force: true }));
   const bundle = join(root, "okf");
   await initializeBundle(bundle);
+  await mkdir(join(bundle, "metrics"), { recursive: true });
   await writeFile(
     join(bundle, "metrics", "mrr.md"),
     `---
@@ -53,15 +58,16 @@ title: Monthly recurring revenue
 description: Verified recurring revenue metric.
 resource: analytics/metrics/mrr
 tags: revenue
-timestamp: 2026-07-17T00:00:00Z
+generated: { by: process:test, at: "2026-07-17T00:00:00Z" }
 ---
 
-See [the log](/log.md).\n`,
+See [the log](/log.md).
+`,
     "utf8",
   );
 
   const invalid = await validateBundle(bundle);
-  assert.ok(invalid.errors.some((issue) => issue.message.includes('"tags"')));
+  assert.ok(invalid.warnings.some((issue) => issue.message.includes("`tags`")));
 
   await writeFile(
     join(bundle, "metrics", "mrr.md"),
@@ -71,27 +77,90 @@ title: Monthly recurring revenue
 description: Verified recurring revenue metric.
 resource: analytics/metrics/mrr
 tags: [revenue, recurring]
-timestamp: 2026-07-17T00:00:00Z
+generated: { by: process:test, at: "2026-07-17T00:00:00Z" }
 ---
 
-See [the log](/log.md) and [missing](/metrics/missing.md).\n`,
+See [the log](/log.md) and [missing](/metrics/missing.md).
+`,
     "utf8",
   );
 
   const report = await validateBundle(bundle);
+  assert.equal(report.valid, true);
   assert.deepEqual(report.errors, []);
   assert.ok(report.warnings.some((issue) => issue.message.includes("/metrics/missing.md")));
 });
 
-test("core validation accepts only the required type while catalog is intentionally stricter", async (t) => {
+test("validation requires type and accepts Attested Computation runtime", async (t) => {
   const root = await temporaryDirectory();
   t.after(() => rm(root, { recursive: true, force: true }));
   const bundle = join(root, "okf");
   await initializeBundle(bundle);
+  await mkdir(join(bundle, "tables"), { recursive: true });
   await writeFile(join(bundle, "tables", "accounts.md"), "---\ntype: Table\n---\n\n# Accounts\n", "utf8");
 
-  assert.deepEqual((await validateBundle(bundle, "core")).errors, []);
-  assert.ok((await validateBundle(bundle, "catalog")).errors.length > 0);
+  const thin = await validateBundle(bundle);
+  assert.equal(thin.valid, true);
+  assert.ok(thin.warnings.some((issue) => issue.message.includes("`title`")));
+
+  await writeFile(
+    join(bundle, "compute.md"),
+    `---
+type: Attested Computation
+title: Revenue
+description: Computes revenue.
+tags: [finance]
+runtime: bigquery
+generated: { by: agent/1.0, at: "2026-07-16T12:00:00Z" }
+---
+
+# Computation
+`,
+    "utf8",
+  );
+  assert.equal((await validateBundle(bundle)).valid, true);
+
+  await writeFile(
+    join(bundle, "bad-compute.md"),
+    `---
+type: Attested Computation
+title: Bad
+description: Missing runtime.
+tags: [bad]
+generated: { by: process:test, at: "2026-07-16T12:00:00Z" }
+---
+
+Body.
+`,
+    "utf8",
+  );
+  const bad = await validateBundle(bundle);
+  assert.equal(bad.valid, false);
+  assert.ok(bad.errors.some((issue) => issue.message.includes("`runtime`")));
+});
+
+test("legacy timestamp warns for v0.2 migration", async (t) => {
+  const root = await temporaryDirectory();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const bundle = join(root, "okf");
+  await initializeBundle(bundle);
+  await writeFile(
+    join(bundle, "legacy.md"),
+    `---
+type: Concept
+title: Legacy
+description: Uses timestamp.
+tags: [legacy]
+timestamp: 2026-07-17T00:00:00Z
+---
+
+# Legacy
+`,
+    "utf8",
+  );
+  const report = await validateBundle(bundle);
+  assert.equal(report.valid, true);
+  assert.ok(report.warnings.some((issue) => issue.message.includes("generated")));
 });
 
 test("inspectProject reports likely source artifacts and ignores node_modules", async (t) => {
@@ -99,14 +168,14 @@ test("inspectProject reports likely source artifacts and ignores node_modules", 
   t.after(() => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, "schema.sql"), "create table subscriptions ();", "utf8");
   await writeFile(join(root, "product-notes.md"), "# Product", "utf8");
-  await writeFile(join(root, "node_modules", "hidden.sql"), "ignored", "utf8").catch(async () => {
-    const { mkdir } = await import("node:fs/promises");
-    await mkdir(join(root, "node_modules"), { recursive: true });
-    await writeFile(join(root, "node_modules", "hidden.sql"), "ignored", "utf8");
-  });
+  await mkdir(join(root, "node_modules"), { recursive: true });
+  await writeFile(join(root, "node_modules", "hidden.sql"), "ignored", "utf8");
 
   const report = await inspectProject(root);
-  assert.deepEqual(report.candidates.map((candidate) => candidate.path).sort(), ["product-notes.md", "schema.sql"]);
+  assert.deepEqual(report.candidates.map((candidate) => candidate.path).sort(), [
+    "product-notes.md",
+    "schema.sql",
+  ]);
 });
 
 test("diffSources reports modified, staged, deleted, and untracked files relative to HEAD", async (t) => {
@@ -123,7 +192,6 @@ test("diffSources reports modified, staged, deleted, and untracked files relativ
   await runGit(root, ["add", "."]);
   await runGit(root, ["commit", "-q", "-m", "initial"]);
 
-  // Modify, stage a new file, delete, and add a new untracked file.
   await writeFile(join(root, "src", "keep.ts"), "export const keep = 2;\n", "utf8");
   await writeFile(join(root, "new-untracked.md"), "# New\n", "utf8");
   await rm(join(root, "src", "delete-me.ts"));
@@ -194,7 +262,6 @@ test("captureSession writes a dated entry inside log.md", async (t) => {
   );
 
   assert.equal(report.date, "2026-07-29");
-  // initializeBundle already wrote log.md, so captureSession reports created=false.
   assert.equal(report.created, false);
   const log = await readFile(report.file, "utf8");
   assert.ok(log.includes("## 2026-07-29"));
@@ -240,5 +307,17 @@ test("formatCaptureReport mentions the captured file and validation summary", as
   const text = formatCaptureReport(report);
   assert.ok(text.includes("Captured session to"));
   assert.ok(text.includes("2026-07-30"));
-  assert.ok(text.includes("OKF catalog validation"));
+  assert.ok(text.includes("OKF validation"));
+});
+
+test("fetchOKFSpec extracts version from a mock response", async () => {
+  let requested = "";
+  const fetcher = (async (input: string | URL | Request) => {
+    requested = String(input);
+    return new Response("# Open Knowledge Format (OKF)\n\n**Version 0.2**\n");
+  }) as typeof fetch;
+
+  const spec = await fetchOKFSpec(fetcher);
+  assert.match(requested, /SPEC\.md/);
+  assert.equal(spec.version, "0.2");
 });

@@ -8,7 +8,9 @@ tags:
   - release
   - pi
   - validation
-timestamp: 2026-08-09T19:50:32Z
+generated:
+  by: process:pi-okf
+  at: "2026-08-14T00:00:00Z"
 ---
 
 # Publish the npm package
